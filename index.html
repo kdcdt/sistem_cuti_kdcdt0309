@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Pengajuan Cuti Karyawan</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @media print {
+      body * { visibility: hidden; }
+      #printArea, #printArea * { visibility: visible; }
+      #printArea { position: absolute; left: 0; top: 0; width: 100%; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+
+  <!-- GANTI URL DI BAWAH INI DENGAN WEB APP URL GOOGLE APPS SCRIPT ANDA -->
+  <script>
+    const API_URL = "https://script.google.com/macros/s/GANTI_DENGAN_URL_ANDA/exec";
+  </script>
+
+  <!-- NAVBAR -->
+  <nav class="bg-blue-900 text-white px-6 py-4 shadow flex justify-between items-center">
+    <h1 class="text-lg font-bold tracking-wide">E-CUTI KARYAWAN</h1>
+    <button onclick="showSection('landing')" class="text-sm bg-blue-700 hover:bg-blue-600 px-3 py-1.5 rounded">
+      Halaman Utama
+    </button>
+  </nav>
+
+  <!-- LOADING OVERLAY -->
+  <div id="loader" class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 hidden">
+    <div class="bg-white px-6 py-4 rounded-lg shadow font-semibold">Memuat data...</div>
+  </div>
+
+  <!-- 1. HALAMAN DEPAN (2 PILIHAN LOGIN) -->
+  <section id="landing" class="max-w-3xl mx-auto mt-14 px-4">
+    <div class="text-center mb-8">
+      <h2 class="text-2xl font-bold text-slate-900">Portal Pengajuan & Approval Cuti</h2>
+      <p class="text-slate-600 mt-1">Silakan pilih akses masuk sesuai peran Anda</p>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-6">
+      <!-- Pilihan 1: Karyawan -->
+      <div onclick="showSection('karyawanSection')" class="cursor-pointer bg-white p-8 rounded-xl shadow hover:shadow-lg border-2 border-transparent hover:border-blue-600 transition text-center">
+        <div class="text-4xl mb-3">👷‍♂️</div>
+        <h3 class="text-xl font-bold text-blue-900">Masuk sebagai Karyawan</h3>
+        <p class="text-sm text-slate-500 mt-2">Ajukan cuti dengan NIK, cek status pengajuan, dan cetak PDF surat cuti.</p>
+      </div>
+
+      <!-- Pilihan 2: Approval -->
+      <div onclick="showSection('approverLoginSection')" class="cursor-pointer bg-white p-8 rounded-xl shadow hover:shadow-lg border-2 border-transparent hover:border-emerald-600 transition text-center">
+        <div class="text-4xl mb-3">✅</div>
+        <h3 class="text-xl font-bold text-emerald-800">Masuk sebagai Approval 1</h3>
+        <p class="text-sm text-slate-500 mt-2">Login khusus 6 Approver departemen untuk menyetujui atau menolak pengajuan.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. HALAMAN KARYAWAN (FORM + PENCARIAN + PRINT PDF) -->
+  <section id="karyawanSection" class="max-w-5xl mx-auto mt-8 px-4 hidden">
+    <div class="grid md:grid-cols-3 gap-6">
+      
+      <!-- Form Pengajuan -->
+      <div class="bg-white p-6 rounded-xl shadow md:col-span-1">
+        <h3 class="text-lg font-bold border-b pb-2 mb-4 text-blue-900">Form Pengajuan Cuti</h3>
+        <form id="formCuti" onsubmit="submitCuti(event)" class="space-y-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600">Masukkan NIK</label>
+            <input type="text" id="nikInput" oninput="autoFillKaryawan()" required placeholder="Contoh: 1001"
+              class="w-full mt-1 border rounded-lg px-3 py-2 focus:outline-blue-600" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600">Nama Karyawan (Otomatis)</label>
+            <input type="text" id="namaOutput" readonly placeholder="-"
+              class="w-full mt-1 border rounded-lg px-3 py-2 bg-slate-100 font-medium" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600">Departemen (Otomatis)</label>
+            <input type="text" id="deptOutput" readonly placeholder="-"
+              class="w-full mt-1 border rounded-lg px-3 py-2 bg-slate-100 font-medium" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600">Jenis Cuti</label>
+            <select id="jenisCuti" class="w-full mt-1 border rounded-lg px-3 py-2">
+              <option value="Cuti Tahunan">Cuti Tahunan</option>
+              <option value="Cuti Sakit">Cuti Sakit</option>
+              <option value="Cuti Alasan Penting">Cuti Alasan Penting</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-xs font-semibold uppercase text-slate-600">Mulai</label>
+              <input type="date" id="tglMulai" required class="w-full mt-1 border rounded-lg px-2 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold uppercase text-slate-600">Selesai</label>
+              <input type="date" id="tglSelesai" required class="w-full mt-1 border rounded-lg px-2 py-2 text-sm" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-600">Alasan Cuti</label>
+            <textarea id="alasan" rows="2" required class="w-full mt-1 border rounded-lg px-3 py-2"></textarea>
+          </div>
+          <button type="submit" id="btnSubmit" disabled
+            class="w-full bg-blue-700 disabled:bg-slate-400 text-white font-semibold py-2.5 rounded-lg hover:bg-blue-800 transition">
+            Kirim Pengajuan
+          </button>
+        </form>
+      </div>
+
+      <!-- Data & Pencarian NIK - Departemen -->
+      <div class="bg-white p-6 rounded-xl shadow md:col-span-2">
+        <div class="flex flex-wrap justify-between items-center border-b pb-3 mb-4 gap-2">
+          <h3 class="text-lg font-bold text-slate-800">Status & Cetak Surat Cuti</h3>
+          <button onclick="loadData()" class="text-xs bg-slate-200 hover:bg-slate-300 px-3 py-1 rounded">↻ Refresh</button>
+        </div>
+
+        <!-- Filter NIK & Departemen -->
+        <div class="grid sm:grid-cols-2 gap-3 mb-4">
+          <input type="text" id="searchNik" onkeyup="renderTableKaryawan()" placeholder="Cari berdasarkan NIK..."
+            class="border rounded-lg px-3 py-2 text-sm" />
+          <select id="filterDept" onchange="renderTableKaryawan()" class="border rounded-lg px-3 py-2 text-sm">
+            <option value="">Semua Departemen</option>
+            <option value="Produksi">Produksi</option>
+            <option value="Plant">Plant</option>
+            <option value="HSE">HSE</option>
+            <option value="Logistik">Logistik</option>
+            <option value="HRGA">HRGA</option>
+          </select>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 border-b">
+                <th class="p-2.5">NIK / Nama</th>
+                <th class="p-2.5">Dept</th>
+                <th class="p-2.5">Tanggal</th>
+                <th class="p-2.5">Status</th>
+                <th class="p-2.5 text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyKaryawan"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- 3. LOGIN APPROVER (6 ORANG SESUAI DEPARTEMEN) -->
+  <section id="approverLoginSection" class="max-w-md mx-auto mt-12 px-4 hidden">
+    <div class="bg-white p-6 rounded-xl shadow">
+      <h3 class="text-xl font-bold text-emerald-800 mb-4">Login Approval 1</h3>
+      <div class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600">Pilih Nama Approver (6 Akun)</label>
+          <select id="selectApprover" class="w-full mt-1 border rounded-lg px-3 py-2"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600">Masukkan PIN</label>
+          <input type="password" id="pinApprover" placeholder="****" class="w-full mt-1 border rounded-lg px-3 py-2" />
+        </div>
+        <button onclick="loginApprover()" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2.5 rounded-lg">
+          Masuk Dashboard Approval
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. DASHBOARD APPROVER -->
+  <section id="approverDashboard" class="max-w-5xl mx-auto mt-8 px-4 hidden">
+    <div class="bg-white p-6 rounded-xl shadow">
+      <div class="flex justify-between items-center border-b pb-3 mb-4">
+        <div>
+          <h3 class="text-lg font-bold text-emerald-900" id="approverHeader">Dashboard Approval</h3>
+          <p class="text-xs text-slate-500" id="approverSubHeader"></p>
+        </div>
+        <button onclick="showSection('approverLoginSection')" class="text-xs bg-red-100 text-red-700 px-3 py-1.5 rounded">Logout</button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-100 border-b">
+              <th class="p-2.5">ID / Tgl</th>
+              <th class="p-2.5">NIK / Nama</th>
+              <th class="p-2.5">Departemen</th>
+              <th class="p-2.5">Jadwal & Alasan</th>
+              <th class="p-2.5">Status</th>
+              <th class="p-2.5 text-center">Keputusan</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyApprover"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- AREA PRINT PDF (TERSEMBUNYI DI LAYAR, MUNCUL SAAT PRINT) -->
+  <div id="printArea" class="hidden p-8 bg-white text-black">
+    <div class="border-b-2 border-black pb-4 mb-6 text-center">
+      <h2 class="text-xl font-bold uppercase">FORMULIR SURAT PENGAJUAN CUTI KARYAWAN</h2>
+      <p class="text-sm">Nomor Dokumen: <span id="pId"></span></p>
+    </div>
+    <table class="w-full text-sm mb-6">
+      <tr><td class="py-1.5 w-44 font-semibold">NIK</td><td>: <span id="pNik"></span></td></tr>
+      <tr><td class="py-1.5 font-semibold">Nama Karyawan</td><td>: <span id="pNama"></span></td></tr>
+      <tr><td class="py-1.5 font-semibold">Departemen</td><td>: <span id="pDept"></span></td></tr>
+      <tr><td class="py-1.5 font-semibold">Jenis Cuti</td><td>: <span id="pJenis"></span></td></tr>
+      <tr><td class="py-1.5 font-semibold">Tanggal Cuti</td><td>: <span id="pTanggal"></span></td></tr>
+      <tr><td class="py-1.5 font-semibold">Alasan</td><td>: <span id="pAlasan"></span></td></tr>
+      <tr><td class="py-1.5 font-semibold">Status Approval 1</td><td>: <strong id="pStatus"></strong></td></tr>
+    </table>
+    <div class="grid grid-cols-2 gap-8 mt-12 text-center text-sm">
+      <div>
+        <p>Pemohon,</p>
+        <div class="h-16"></div>
+        <p class="font-bold underline" id="pTtdKaryawan"></p>
+      </div>
+      <div>
+        <p>Disetujui Oleh (Approval 1),</p>
+        <div class="h-16"></div>
+        <p class="font-bold underline" id="pTtdApprover"></p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let dbKaryawan = [];
+    let dbApprover = [];
+    let dbCuti = [];
+    let currentApprover = null;
+
+    window.onload = () => loadData();
+
+    function showSection(id) {
+      ["landing", "karyawanSection", "approverLoginSection", "approverDashboard"].forEach(sec => {
+        document.getElementById(sec).classList.add("hidden");
+      });
+      document.getElementById(id).classList.remove("hidden");
+    }
+
+    async function loadData() {
+      document.getElementById("loader").classList.remove("hidden");
+      try {
+        const res = await fetch(`${API_URL}?action=getInitialData`);
+        const json = await res.json();
+        dbKaryawan = json.karyawan || [];
+        dbApprover = json.approver || [];
+        dbCuti = json.cuti || [];
+
+        // Isi dropdown 6 Approver
+        const sel = document.getElementById("selectApprover");
+        sel.innerHTML = dbApprover.map(a => 
+          `<option value="${a.ID_Approver}">${a.Nama_Approver} - Dept. ${a.Departemen_Handle}</option>`
+        ).join("");
+
+        renderTableKaryawan();
+        if (currentApprover) renderTableApprover();
+      } catch (err) {
+        alert("Gagal terhubung ke Spreadsheet. Pastikan API_URL benar.");
+      }
+      document.getElementById("loader").classList.add("hidden");
+    }
+
+    // AUTO-FILL NAMA & DEPARTEMEN BERDASARKAN NIK
+    function autoFillKaryawan() {
+      const nik = document.getElementById("nikInput").value.trim();
+      const found = dbKaryawan.find(k => String(k.NIK) === nik);
+      const btn = document.getElementById("btnSubmit");
+
+      if (found) {
+        document.getElementById("namaOutput").value = found.Nama;
+        document.getElementById("deptOutput").value = found.Departemen;
+        btn.disabled = false;
+      } else {
+        document.getElementById("namaOutput").value = "";
+        document.getElementById("deptOutput").value = "";
+        btn.disabled = true;
+      }
+    }
+
+    // SUBMIT PENGAJUAN CUTI
+    async function submitCuti(e) {
+      e.preventDefault();
+      document.getElementById("loader").classList.remove("hidden");
+
+      const payload = {
+        action: "submitCuti",
+        nik: document.getElementById("nikInput").value.trim(),
+        nama: document.getElementById("namaOutput").value,
+        departemen: document.getElementById("deptOutput").value,
+        jenisCuti: document.getElementById("jenisCuti").value,
+        tglMulai: document.getElementById("tglMulai").value,
+        tglSelesai: document.getElementById("tglSelesai").value,
+        alasan: document.getElementById("alasan").value
+      };
+
+      await fetch(API_URL, {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+
+      document.getElementById("formCuti").reset();
+      autoFillKaryawan();
+      await loadData();
+      alert("Pengajuan cuti berhasil dikirim!");
+    }
+
+    // RENDER TABEL KARYAWAN + FILTER NIK & DEPT
+    function renderTableKaryawan() {
+      const qNik = document.getElementById("searchNik").value.trim().toLowerCase();
+      const qDept = document.getElementById("filterDept").value;
+
+      const filtered = dbCuti.filter(row => {
+        const matchNik = String(row.NIK).toLowerCase().includes(qNik) || String(row.Nama).toLowerCase().includes(qNik);
+        const matchDept = qDept === "" || row.Departemen === qDept;
+        return matchNik && matchDept;
+      });
+
+      const tbody = document.getElementById("tbodyKaryawan");
+      tbody.innerHTML = filtered.map((row, idx) => `
+        <tr class="border-b hover:bg-slate-50">
+          <td class="p-2.5"><strong>${row.NIK}</strong><br><span class="text-xs text-slate-500">${row.Nama}</span></td>
+          <td class="p-2.5">${row.Departemen}</td>
+          <td class="p-2.5 text-xs">${row.Tgl_Mulai} s/d ${row.Tgl_Selesai}</td>
+          <td class="p-2.5">
+            <span class="px-2 py-0.5 rounded text-xs font-semibold ${
+              row.Status_Approval1 === 'Approved' ? 'bg-emerald-100 text-emerald-800' :
+              row.Status_Approval1 === 'Rejected' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
+            }">${row.Status_Approval1}</span>
+          </td>
+          <td class="p-2.5 text-center">
+            <button onclick='printPDF(${JSON.stringify(row)})' class="bg-slate-800 hover:bg-black text-white text-xs px-2.5 py-1 rounded">
+              🖨️ PDF
+            </button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    // LOGIN APPROVER
+    function loginApprover() {
+      const id = document.getElementById("selectApprover").value;
+      const pin = document.getElementById("pinApprover").value;
+      const app = dbApprover.find(a => a.ID_Approver === id && String(a.PIN_Login) === pin);
+
+      if (!app) {
+        alert("PIN salah!");
+        return;
+      }
+
+      currentApprover = app;
+      document.getElementById("approverHeader").innerText = `Halo, ${app.Nama_Approver}`;
+      document.getElementById("approverSubHeader").innerText = `Menampilkan pengajuan khusus Departemen: ${app.Departemen_Handle}`;
+      showSection("approverDashboard");
+      renderTableApprover();
+    }
+
+    // RENDER TABEL KHUSUS DEPARTEMEN APPROVER
+    function renderTableApprover() {
+      const list = dbCuti.filter(c => c.Departemen === currentApprover.Departemen_Handle);
+      const tbody = document.getElementById("tbodyApprover");
+
+      tbody.innerHTML = list.map(row => `
+        <tr class="border-b">
+          <td class="p-2.5 text-xs">${row.ID_Pengajuan}<br>${row.Tanggal_Input}</td>
+          <td class="p-2.5"><strong>${row.NIK}</strong> - ${row.Nama}</td>
+          <td class="p-2.5">${row.Departemen}</td>
+          <td class="p-2.5 text-xs"><strong>${row.Tgl_Mulai} - ${row.Tgl_Selesai}</strong><br>${row.Alasan}</td>
+          <td class="p-2.5 font-semibold">${row.Status_Approval1}</td>
+          <td class="p-2.5 text-center space-x-1">
+            <button onclick="prosesApproval('${row.ID_Pengajuan}', 'Approved')" class="bg-emerald-600 text-white text-xs px-2.5 py-1 rounded">Approve</button>
+            <button onclick="prosesApproval('${row.ID_Pengajuan}', 'Rejected')" class="bg-red-600 text-white text-xs px-2.5 py-1 rounded">Reject</button>
+          </td>
+        </tr>
+      `).join("");
+    }
+
+    async function prosesApproval(idPengajuan, statusApproval) {
+      document.getElementById("loader").classList.remove("hidden");
+      await fetch(API_URL, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "updateApproval",
+          idPengajuan,
+          statusApproval,
+          approvedBy: currentApprover.Nama_Approver
+        })
+      });
+      await loadData();
+    }
+
+    // FUNGSI CETAK PDF
+    function printPDF(row) {
+      document.getElementById("pId").innerText = row.ID_Pengajuan;
+      document.getElementById("pNik").innerText = row.NIK;
+      document.getElementById("pNama").innerText = row.Nama;
+      document.getElementById("pDept").innerText = row.Departemen;
+      document.getElementById("pJenis").innerText = row.Jenis_Cuti;
+      document.getElementById("pTanggal").innerText = `${row.Tgl_Mulai} s/d ${row.Tgl_Selesai}`;
+      document.getElementById("pAlasan").innerText = row.Alasan;
+      document.getElementById("pStatus").innerText = row.Status_Approval1;
+      document.getElementById("pTtdKaryawan").innerText = row.Nama;
+      document.getElementById("pTtdApprover").innerText = row.Approved_By !== "-" ? row.Approved_By : "(Menunggu Approval)";
+
+      const printEl = document.getElementById("printArea");
+      printEl.classList.remove("hidden");
+      window.print();
+      printEl.classList.add("hidden");
+    }
+  </script>
+</body>
+</html>
