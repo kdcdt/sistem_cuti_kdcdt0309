@@ -16,7 +16,7 @@
 <body class="bg-slate-100 text-slate-800 min-h-screen">
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbyKyIPUKjiYjzH--m7L0_kpYWb8-Ynbsi0TSaG1tJuxkCKzcb-61u7cwC4EUCadel0C_w/exec";
+    const API_ = "https://script.google.com/macros/s/AKfycbxs5O0zXjOqBAxU3SXEat_pAyEySaK5mr1wMnpgoL8tewrG-ES71AeHz7hKZGEWZKM27w/exec";
   </script>
 
   <!-- NAVBAR -->
@@ -275,7 +275,7 @@
     async function loadData() {
       document.getElementById("loader").classList.remove("hidden");
       try {
-        const res = await fetch(`${API_URL}?action=getInitialData`);
+        const res = await fetch(`${API_}?action=getInitialData`);
         const json = await res.json();
         dbKaryawan = json.karyawan || [];
         dbApprover = json.approver || [];
@@ -291,7 +291,7 @@
         renderTableKaryawan();
         if (currentApprover) renderTableApprover();
       } catch (err) {
-        alert("Gagal mengambil data dari Spreadsheet. Periksa API_URL dan deployment Apps Script.");
+        alert("Gagal mengambil data dari Spreadsheet. Periksa API_ dan deployment Apps Script.");
       }
       document.getElementById("loader").classList.add("hidden");
     }
