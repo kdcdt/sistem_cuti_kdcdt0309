@@ -16,7 +16,7 @@
 <body class="bg-slate-100 text-slate-800 min-h-screen">
 
   <script>
-    const API_ = "https://script.google.com/macros/s/AKfycbxs5O0zXjOqBAxU3SXEat_pAyEySaK5mr1wMnpgoL8tewrG-ES71AeHz7hKZGEWZKM27w/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbx5raJ0ubCj6ZOcW0eRlvAMSUhHqXHTciJi_-BtvGLoLe_p64Iyvzi2yfCvDtHxOfkhXg/exec";
   </script>
 
   <!-- NAVBAR -->
@@ -275,7 +275,7 @@
     async function loadData() {
       document.getElementById("loader").classList.remove("hidden");
       try {
-        const res = await fetch(`${API_}?action=getInitialData`);
+        const res = await fetch(`${API_URL}?action=getInitialData`);
         const json = await res.json();
         dbKaryawan = json.karyawan || [];
         dbApprover = json.approver || [];
@@ -291,12 +291,11 @@
         renderTableKaryawan();
         if (currentApprover) renderTableApprover();
       } catch (err) {
-        alert("Gagal mengambil data dari Spreadsheet. Periksa API_ dan deployment Apps Script.");
+        alert("Gagal mengambil data dari Spreadsheet. Periksa API_URL dan deployment Apps Script.");
       }
       document.getElementById("loader").classList.add("hidden");
     }
 
-    // POPULATE DROPDOWN JENIS CUTI DARI TAB Master_Jenis_Cuti
     function renderDropdownJenisCuti() {
       const sel = document.getElementById("jenisCuti");
       if (dbJenisCuti.length === 0) {
@@ -333,4 +332,198 @@
       document.getElementById("loginRoleTitle").innerText = titles[role][0];
       document.getElementById("loginRoleDesc").innerText = titles[role][1];
 
-      const filteredApps = dbApprover
+      const filteredApps = dbApprover.filter(a => String(a.Role).toUpperCase() === role);
+      const sel = document.getElementById("selectApprover");
+      sel.innerHTML = filteredApps.map(a =>
+        `<option value="${a.ID_Approver}">${a.Nama_Approver} (${a.Departemen_Handle})</option>`
+      ).join("");
+
+      document.getElementById("pinApprover").value = "";
+      showSection("approverLoginSection");
+    }
+
+    function loginApprover() {
+      const id = document.getElementById("selectApprover").value;
+      const pin = document.getElementById("pinApprover").value;
+      const app = dbApprover.find(a => String(a.ID_Approver) === String(id) && String(a.PIN_Login) === String(pin));
+
+      if (!app) {
+        alert("PIN tidak sesuai!");
+        return;
+      }
+
+      currentApprover = app;
+      document.getElementById("approverHeader").innerText = `${app.Nama_Approver} (${app.Role})`;
+      document.getElementById("approverSubHeader").innerText =
+        app.Role === "DEPT" ? `Cakupan Departemen: ${app.Departemen_Handle}` : "Cakupan: Seluruh Departemen";
+      showSection("approverDashboard");
+      renderTableApprover();
+    }
+
+    function autoFillKaryawan() {
+      const nik = document.getElementById("nikInput").value.trim();
+      const found = dbKaryawan.find(k => String(k.NIK) === nik);
+      const btn = document.getElementById("btnSubmit");
+
+      if (found) {
+        document.getElementById("namaOutput").value = found.Nama;
+        document.getElementById("deptOutput").value = found.Departemen;
+        document.getElementById("sisaCutiOutput").value = `${found.Sisa_Cuti ?? 0} Hari`;
+        btn.disabled = false;
+      } else {
+        document.getElementById("namaOutput").value = "";
+        document.getElementById("deptOutput").value = "";
+        document.getElementById("sisaCutiOutput").value = "";
+        btn.disabled = true;
+      }
+    }
+
+    async function submitCuti(e) {
+      e.preventDefault();
+      document.getElementById("loader").classList.remove("hidden");
+
+      const payload = {
+        action: "submitCuti",
+        nik: document.getElementById("nikInput").value.trim(),
+        nama: document.getElementById("namaOutput").value,
+        departemen: document.getElementById("deptOutput").value,
+        jenisCuti: document.getElementById("jenisCuti").value,
+        tglMulai: formatDateDddMmmYyyy(document.getElementById("tglMulai").value),
+        tglSelesai: formatDateDddMmmYyyy(document.getElementById("tglSelesai").value),
+        alasan: document.getElementById("alasan").value
+      };
+
+      await fetch(API_URL, {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+
+      document.getElementById("formCuti").reset();
+      autoFillKaryawan();
+      await loadData();
+      alert("Pengajuan cuti berhasil disimpan!");
+    }
+
+    // CEK APAKAH KETIGA APPROVAL SUDAH APPROVED
+    function isFullyApproved(row) {
+      return (
+        String(row.Status_Dept).trim() === "Approved" &&
+        String(row.Status_HRGA).trim() === "Approved" &&
+        String(row.Status_PJO).trim() === "Approved"
+      );
+    }
+
+    function renderTableKaryawan() {
+      const qNik = document.getElementById("searchNik").value.trim().toLowerCase();
+      const qDept = document.getElementById("filterDept").value;
+
+      const filtered = dbCuti.filter(row => {
+        const matchNik = String(row.NIK).toLowerCase().includes(qNik) || String(row.Nama).toLowerCase().includes(qNik);
+        const matchDept = qDept === "" || row.Departemen === qDept;
+        return matchNik && matchDept;
+      });
+
+      const tbody = document.getElementById("tbodyKaryawan");
+      tbody.innerHTML = filtered.map(row => {
+        const canPrint = isFullyApproved(row);
+        const encodedRow = encodeURIComponent(JSON.stringify(row));
+
+        return `
+          <tr class="border-b hover:bg-slate-50">
+            <td class="p-2.5"><strong>${row.NIK}</strong><br><span class="text-xs text-slate-500">${row.Nama}</span></td>
+            <td class="p-2.5">${row.Departemen}</td>
+            <td class="p-2.5 text-xs"><strong>${row.Jenis_Cuti}</strong><br>${row.Tgl_Mulai} - ${row.Tgl_Selesai}</td>
+            <td class="p-2.5 text-xs space-y-0.5">
+              <div>Dept: <strong>${row.Status_Dept || "Pending"}</strong></div>
+              <div>HRGA: <strong>${row.Status_HRGA || "Pending"}</strong></div>
+              <div>PJO: <strong>${row.Status_PJO || "Pending"}</strong></div>
+            </td>
+            <td class="p-2.5 text-center">
+              ${
+                canPrint
+                  ? `<button onclick="printPDF('${encodedRow}')" class="bg-slate-800 hover:bg-black text-white text-xs px-2.5 py-1 rounded">
+                      🖨️ PDF
+                    </button>`
+                  : `<button disabled title="Menunggu approval Dept, HRGA, dan PJO" class="bg-slate-300 text-slate-500 cursor-not-allowed text-xs px-2.5 py-1 rounded">
+                      🔒 Terkunci
+                    </button>`
+              }
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderTableApprover() {
+      const role = currentApprover.Role;
+      const list = dbCuti.filter(row => {
+        if (role === "DEPT") return row.Departemen === currentApprover.Departemen_Handle;
+        if (role === "HRGA") return row.Status_Dept === "Approved";
+        if (role === "PJO") return row.Status_HRGA === "Approved";
+        return false;
+      });
+
+      const tbody = document.getElementById("tbodyApprover");
+      tbody.innerHTML = list.map(row => {
+        const statusField = role === "DEPT" ? row.Status_Dept : (role === "HRGA" ? row.Status_HRGA : row.Status_PJO);
+        return `
+          <tr class="border-b">
+            <td class="p-2.5 text-xs">${row.Tanggal_Input}</td>
+            <td class="p-2.5"><strong>${row.NIK}</strong> - ${row.Nama}</td>
+            <td class="p-2.5">${row.Departemen}</td>
+            <td class="p-2.5 text-xs"><strong>${row.Jenis_Cuti}</strong> (${row.Tgl_Mulai} - ${row.Tgl_Selesai})<br>${row.Alasan}</td>
+            <td class="p-2.5 font-semibold text-xs">${statusField || "Pending"}</td>
+            <td class="p-2.5 text-center space-x-1">
+              <button onclick="prosesApproval('${row.ID_Pengajuan}', 'Approved')" class="bg-emerald-600 text-white text-xs px-2.5 py-1 rounded">Approve</button>
+              <button onclick="prosesApproval('${row.ID_Pengajuan}', 'Rejected')" class="bg-red-600 text-white text-xs px-2.5 py-1 rounded">Reject</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function prosesApproval(idPengajuan, status) {
+      document.getElementById("loader").classList.remove("hidden");
+      await fetch(API_URL, {
+        method: "POST",
+        body: JSON.stringify({
+          action: "updateApproval",
+          idPengajuan,
+          role: currentApprover.Role,
+          status,
+          approverName: currentApprover.Nama_Approver
+        })
+      });
+      await loadData();
+    }
+
+    function printPDF(encodedRow) {
+      const row = JSON.parse(decodeURIComponent(encodedRow));
+      if (!isFullyApproved(row)) {
+        alert("Surat cuti hanya dapat dicetak setelah disetujui oleh Departemen, HRGA, dan PJO.");
+        return;
+      }
+
+      document.getElementById("pId").innerText = row.ID_Pengajuan;
+      document.getElementById("pTglCetak").innerText = formatDateDddMmmYyyy(new Date());
+      document.getElementById("pNik").innerText = row.NIK;
+      document.getElementById("pNama").innerText = row.Nama;
+      document.getElementById("pDept").innerText = row.Departemen;
+      document.getElementById("pJenis").innerText = row.Jenis_Cuti;
+      document.getElementById("pTanggal").innerText = `${row.Tgl_Mulai} s/d ${row.Tgl_Selesai}`;
+      document.getElementById("pAlasan").innerText = row.Alasan;
+      document.getElementById("pStDept").innerText = row.Status_Dept || "Pending";
+      document.getElementById("pStHrga").innerText = row.Status_HRGA || "Pending";
+      document.getElementById("pStPjo").innerText = row.Status_PJO || "Pending";
+      document.getElementById("pTtdDept").innerText = row.Approved_Dept && row.Approved_Dept !== "-" ? row.Approved_Dept : "(Menunggu)";
+      document.getElementById("pTtdHrga").innerText = row.Approved_HRGA && row.Approved_HRGA !== "-" ? row.Approved_HRGA : "(Menunggu)";
+      document.getElementById("pTtdPjo").innerText = row.Approved_PJO && row.Approved_PJO !== "-" ? row.Approved_PJO : "(Menunggu)";
+
+      const printEl = document.getElementById("printArea");
+      printEl.classList.remove("hidden");
+      window.print();
+      printEl.classList.add("hidden");
+    }
+  </script>
+</body>
+</html>
