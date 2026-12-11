@@ -16,7 +16,7 @@
 <body class="bg-slate-100 text-slate-800 min-h-screen">
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbwo3PoCAs444g8uDdUemOHl2FBVpUr9FzNKGKYZMxlvH3sqqLmmSXIEdHujxXX3Axh71Q/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbxAZRBn-9Hj7c6uet7-z1roFQaRLOF56tvePfjwyx4iw4eJ8EFDL-cRz3bEFZDwD-xbIg/exec";
   </script>
 
   <!-- NAVBAR -->
@@ -66,20 +66,20 @@
 
       <div onclick="openRoleLogin('DEPT')" class="cursor-pointer bg-white p-6 rounded-xl shadow hover:shadow-lg border-2 border-transparent hover:border-emerald-600 transition text-center">
         <div class="text-3xl mb-3">🏢</div>
-        <h3 class="text-lg font-bold text-emerald-800">Approval Departemen</h3>
-        <p class="text-xs text-slate-500 mt-2">Persetujuan tahap awal oleh Approver sesuai departemen.</p>
+        <h3 class="text-lg font-bold text-emerald-800">Approval Dept</h3>
+        <p class="text-xs text-slate-500 mt-2">Persetujuan tahap awal oleh Approver departemen.</p>
       </div>
 
-      <div onclick="openRoleLogin('HRGA')" class="cursor-pointer bg-white p-6 rounded-xl shadow hover:shadow-lg border-2 border-transparent hover:border-amber-600 transition text-center">
+      <div onclick="openRoleLogin('HRGA_SPV')" class="cursor-pointer bg-white p-6 rounded-xl shadow hover:shadow-lg border-2 border-transparent hover:border-amber-600 transition text-center">
         <div class="text-3xl mb-3">📋</div>
-        <h3 class="text-lg font-bold text-amber-800">Approval HRGA</h3>
-        <p class="text-xs text-slate-500 mt-2">Verifikasi setelah Approval Departemen sebelum ke PJO.</p>
+        <h3 class="text-lg font-bold text-amber-800">Approval HRGA Supervisor</h3>
+        <p class="text-xs text-slate-500 mt-2">Verifikasi setelah Approval Dept sebelum masuk ke Approval PJO.</p>
       </div>
 
       <div onclick="openRoleLogin('PJO')" class="cursor-pointer bg-white p-6 rounded-xl shadow hover:shadow-lg border-2 border-transparent hover:border-indigo-700 transition text-center">
         <div class="text-3xl mb-3">✍️</div>
         <h3 class="text-lg font-bold text-indigo-900">Approval PJO</h3>
-        <p class="text-xs text-slate-500 mt-2">Persetujuan akhir setelah Departemen & HRGA menyetujui.</p>
+        <p class="text-xs text-slate-500 mt-2">Persetujuan akhir setelah Approval Dept & HRGA Supervisor.</p>
       </div>
     </div>
   </section>
@@ -153,9 +153,9 @@
             <option value="">Semua Departemen</option>
             <option value="Produksi">Produksi</option>
             <option value="Plant">Plant</option>
-            <option value="HSE">HSE</option>
+            <option value="Hse">Hse</option>
             <option value="Logistik">Logistik</option>
-            <option value="HRGA">HRGA</option>
+            <option value="Hrga">Hrga</option>
           </select>
         </div>
 
@@ -166,7 +166,7 @@
                 <th class="p-2.5">NIK / Nama</th>
                 <th class="p-2.5">Dept</th>
                 <th class="p-2.5">Jenis & Periode</th>
-                <th class="p-2.5">Dept / HRGA / PJO</th>
+                <th class="p-2.5">Dept / HRGA Spv / PJO</th>
                 <th class="p-2.5 text-center">PDF</th>
               </tr>
             </thead>
@@ -177,7 +177,7 @@
     </div>
   </section>
 
-  <!-- 3. HALAMAN LOGIN ROLE APPROVAL (DEPT / HRGA / PJO) -->
+  <!-- 3. HALAMAN LOGIN ROLE APPROVAL -->
   <section id="approverLoginSection" class="max-w-md mx-auto mt-12 px-4 hidden">
     <div class="bg-white p-6 rounded-xl shadow">
       <h3 class="text-xl font-bold text-slate-900 mb-1" id="loginRoleTitle">Login Approval</h3>
@@ -237,26 +237,26 @@
       <p class="text-sm">No. Dokumen: <span id="pId"></span> | Tanggal Cetak: <span id="pTglCetak"></span></p>
     </div>
     <table class="w-full text-sm mb-6">
-      <tr><td class="py-1.5 w-48 font-semibold">NIK</td><td>: <span id="pNik"></span></td></tr>
+      <tr><td class="py-1.5 w-52 font-semibold">NIK</td><td>: <span id="pNik"></span></td></tr>
       <tr><td class="py-1.5 font-semibold">Nama Karyawan</td><td>: <span id="pNama"></span></td></tr>
       <tr><td class="py-1.5 font-semibold">Departemen</td><td>: <span id="pDept"></span></td></tr>
       <tr><td class="py-1.5 font-semibold">Jenis Cuti</td><td>: <span id="pJenis"></span></td></tr>
       <tr><td class="py-1.5 font-semibold">Periode Cuti</td><td>: <span id="pTanggal"></span></td></tr>
       <tr><td class="py-1.5 font-semibold">Alasan</td><td>: <span id="pAlasan"></span></td></tr>
       <tr><td class="py-1.5 font-semibold">Status Approval Dept</td><td>: <strong id="pStDept"></strong></td></tr>
-      <tr><td class="py-1.5 font-semibold">Status Approval HRGA</td><td>: <strong id="pStHrga"></strong></td></tr>
+      <tr><td class="py-1.5 font-semibold">Status Approval HRGA Spv</td><td>: <strong id="pStHrgaSpv"></strong></td></tr>
       <tr><td class="py-1.5 font-semibold">Status Approval PJO</td><td>: <strong id="pStPjo"></strong></td></tr>
     </table>
     <div class="grid grid-cols-3 gap-6 mt-10 text-center text-xs">
       <div>
-        <p>Approval Departemen</p>
+        <p>Approval Dept</p>
         <div class="h-14"></div>
         <p class="font-bold underline" id="pTtdDept"></p>
       </div>
       <div>
-        <p>Approval HRGA</p>
+        <p>Approval HRGA Supervisor</p>
         <div class="h-14"></div>
-        <p class="font-bold underline" id="pTtdHrga"></p>
+        <p class="font-bold underline" id="pTtdHrgaSpv"></p>
       </div>
       <div>
         <p>Approval PJO</p>
@@ -292,6 +292,21 @@
         "all": "all"
       };
       return mapAlias[clean] || clean;
+    }
+
+    function normalizeRoleCode(role) {
+      const r = String(role || "").trim().toUpperCase();
+      if (r === "HRGA" || r === "HRGA_SPV" || r === "HRGA SUPERVISOR") return "HRGA_SPV";
+      if (r === "PJO") return "PJO";
+      return "DEPT";
+    }
+
+    function getStatusHrgaSpv(row) {
+      return row.Status_HRGA_SPV || row.Status_HRGA || "Pending";
+    }
+
+    function getApprovedHrgaSpv(row) {
+      return row.Approved_HRGA_SPV || row.Approved_HRGA || "-";
     }
 
     function isApprovedStatus(val) {
@@ -331,6 +346,8 @@
           Tanggal_Input: formatDateDddMmmYyyy(row.Tanggal_Input),
           Tgl_Mulai: formatDateDddMmmYyyy(row.Tgl_Mulai),
           Tgl_Selesai: formatDateDddMmmYyyy(row.Tgl_Selesai),
+          Status_HRGA_SPV: row.Status_HRGA_SPV || row.Status_HRGA || "Pending",
+          Approved_HRGA_SPV: row.Approved_HRGA_SPV || row.Approved_HRGA || "-",
           Alasan_Reject: row.Alasan_Reject || "-"
         }));
 
@@ -370,31 +387,31 @@
     }
 
     function openRoleLogin(role) {
-      activeLoginRole = role;
+      activeLoginRole = normalizeRoleCode(role);
       const titles = {
-        DEPT: ["Login Approval Departemen", "Pilih akun Approver Departemen (termasuk HRGA)"],
-        HRGA: ["Login Approval Bagian HRGA", "Khusus Approver bagian HRGA"],
+        DEPT: ["Login Approval Dept", "Pilih akun Approver Departemen (Produksi, Plant, Hse, Logistik, Hrga)"],
+        HRGA_SPV: ["Login Approval HRGA Supervisor", "Khusus Approver HRGA Supervisor"],
         PJO: ["Login Approval PJO", "Khusus Penanggung Jawab Operasional (PJO)"]
       };
-      document.getElementById("loginRoleTitle").innerText = titles[role][0];
-      document.getElementById("loginRoleDesc").innerText = titles[role][1];
+      document.getElementById("loginRoleTitle").innerText = titles[activeLoginRole][0];
+      document.getElementById("loginRoleDesc").innerText = titles[activeLoginRole][1];
 
       let filteredApps = dbApprover.filter(a => {
-        const r = String(a.Role || "").trim().toUpperCase();
-        if (r === role) return true;
-        if (!r) {
-          const idUp = String(a.ID_Approver || "").toUpperCase();
-          const dhNorm = normalizeDept(a.Departemen_Handle);
-          if (role === "HRGA" && (idUp.includes("HRGA") || dhNorm === "hrga")) return false;
-          if (role === "PJO" && idUp.includes("PJO")) return true;
-          if (role === "DEPT" && ["produksi", "plant", "hse", "logistik", "hrga"].includes(dhNorm)) return true;
+        const rawRole = String(a.Role || "").trim();
+        if (rawRole) {
+          return normalizeRoleCode(rawRole) === activeLoginRole;
         }
+        const idUp = String(a.ID_Approver || "").toUpperCase();
+        const dhNorm = normalizeDept(a.Departemen_Handle);
+        if (activeLoginRole === "HRGA_SPV" && (idUp.includes("HRGA") || idUp.includes("SPV"))) return true;
+        if (activeLoginRole === "PJO" && idUp.includes("PJO")) return true;
+        if (activeLoginRole === "DEPT" && ["produksi", "plant", "hse", "logistik", "hrga"].includes(dhNorm)) return true;
         return false;
       });
 
       const sel = document.getElementById("selectApprover");
       if (filteredApps.length === 0) {
-        sel.innerHTML = `<option value="">Tidak ada akun approver untuk role ${role}</option>`;
+        sel.innerHTML = `<option value="">Tidak ada akun approver untuk role ${activeLoginRole}</option>`;
       } else {
         sel.innerHTML = filteredApps.map((a, idx) => {
           const valKey = a.ID_Approver || `${a.Nama_Approver}__${idx}`;
@@ -420,7 +437,7 @@
         return;
       }
 
-      const resolvedRole = String(app.Role || activeLoginRole).trim().toUpperCase();
+      const resolvedRole = normalizeRoleCode(app.Role || activeLoginRole);
       currentApprover = { ...app, Role: resolvedRole };
 
       document.getElementById("approverHeader").innerText = `${app.Nama_Approver} (${resolvedRole})`;
@@ -477,7 +494,7 @@
     function isFullyApproved(row) {
       return (
         isApprovedStatus(row.Status_Dept) &&
-        isApprovedStatus(row.Status_HRGA) &&
+        isApprovedStatus(getStatusHrgaSpv(row)) &&
         isApprovedStatus(row.Status_PJO)
       );
     }
@@ -497,6 +514,7 @@
         const canPrint = isFullyApproved(row);
         const encodedRow = encodeURIComponent(JSON.stringify(row));
         const hasReject = row.Alasan_Reject && String(row.Alasan_Reject).trim() !== "-";
+        const hrgaSpvStatus = getStatusHrgaSpv(row);
 
         return `
           <tr class="border-b hover:bg-slate-50">
@@ -508,7 +526,7 @@
             </td>
             <td class="p-2.5 text-xs space-y-0.5">
               <div>Dept: <strong>${row.Status_Dept || "Pending"}</strong></div>
-              <div>HRGA: <strong>${row.Status_HRGA || "Pending"}</strong></div>
+              <div>HRGA Spv: <strong>${hrgaSpvStatus}</strong></div>
               <div>PJO: <strong>${row.Status_PJO || "Pending"}</strong></div>
             </td>
             <td class="p-2.5 text-center">
@@ -517,7 +535,7 @@
                   ? `<button onclick="printPDF('${encodedRow}')" class="bg-slate-800 hover:bg-black text-white text-xs px-2.5 py-1 rounded">
                       🖨️ PDF
                     </button>`
-                  : `<button disabled title="Menunggu approval Dept, HRGA, dan PJO" class="bg-slate-300 text-slate-500 cursor-not-allowed text-xs px-2.5 py-1 rounded">
+                  : `<button disabled title="Menunggu Approval Dept, HRGA Supervisor, dan PJO" class="bg-slate-300 text-slate-500 cursor-not-allowed text-xs px-2.5 py-1 rounded">
                       🔒 Terkunci
                     </button>`
               }
@@ -534,16 +552,16 @@
       const list = dbCuti.filter(row => {
         const rowDeptNorm = normalizeDept(row.Departemen);
         const deptOk = isApprovedStatus(row.Status_Dept);
-        const hrgaOk = isApprovedStatus(row.Status_HRGA);
+        const hrgaSpvOk = isApprovedStatus(getStatusHrgaSpv(row));
 
         if (role === "DEPT") {
           return handleNorm === "all" || rowDeptNorm === handleNorm;
         }
-        if (role === "HRGA") {
+        if (role === "HRGA_SPV") {
           return deptOk;
         }
         if (role === "PJO") {
-          return deptOk && hrgaOk;
+          return deptOk && hrgaSpvOk;
         }
         return false;
       });
@@ -551,10 +569,10 @@
       const tbody = document.getElementById("tbodyApprover");
       if (list.length === 0) {
         let pesanKosong = "Belum ada pengajuan masuk.";
-        if (role === "HRGA") {
-          pesanKosong = "Menunggu pengajuan yang sudah di-Approve oleh Approval Departemen.";
+        if (role === "HRGA_SPV") {
+          pesanKosong = "Menunggu pengajuan yang sudah di-Approve oleh Approval Dept.";
         } else if (role === "PJO") {
-          pesanKosong = "Menunggu pengajuan yang sudah melewati Approval Departemen dan Approval HRGA.";
+          pesanKosong = "Menunggu pengajuan yang sudah melewati Approval Dept dan Approval HRGA Supervisor.";
         }
         tbody.innerHTML = `
           <tr>
@@ -565,10 +583,11 @@
       }
 
       tbody.innerHTML = list.map(row => {
-        const statusField = role === "DEPT" ? row.Status_Dept : (role === "HRGA" ? row.Status_HRGA : row.Status_PJO);
+        const hrgaSpvStatus = getStatusHrgaSpv(row);
+        const statusField = role === "DEPT" ? row.Status_Dept : (role === "HRGA_SPV" ? hrgaSpvStatus : row.Status_PJO);
         const sudahDitolak =
           isRejectedStatus(row.Status_Dept) ||
-          (role !== "DEPT" && isRejectedStatus(row.Status_HRGA)) ||
+          (role !== "DEPT" && isRejectedStatus(hrgaSpvStatus)) ||
           (role === "PJO" && isRejectedStatus(row.Status_PJO));
         const hasReject = row.Alasan_Reject && String(row.Alasan_Reject).trim() !== "-";
 
@@ -583,7 +602,7 @@
             </td>
             <td class="p-2.5 font-semibold text-xs">
               <div>Tahap Ini: <span>${statusField || "Pending"}</span></div>
-              <div class="text-[11px] text-slate-500 font-normal">Dept: ${row.Status_Dept || "Pending"} | HRGA: ${row.Status_HRGA || "Pending"}</div>
+              <div class="text-[11px] text-slate-500 font-normal">Dept: ${row.Status_Dept || "Pending"} | HRGA Spv: ${hrgaSpvStatus}</div>
             </td>
             <td class="p-2.5 text-center space-x-1">
               ${
@@ -650,7 +669,7 @@
     function printPDF(encodedRow) {
       const row = JSON.parse(decodeURIComponent(encodedRow));
       if (!isFullyApproved(row)) {
-        alert("Surat cuti hanya dapat dicetak setelah disetujui oleh Departemen, HRGA, dan PJO.");
+        alert("Surat cuti hanya dapat dicetak setelah disetujui oleh Approval Dept, HRGA Supervisor, dan PJO.");
         return;
       }
 
@@ -663,10 +682,10 @@
       document.getElementById("pTanggal").innerText = `${row.Tgl_Mulai} s/d ${row.Tgl_Selesai}`;
       document.getElementById("pAlasan").innerText = row.Alasan;
       document.getElementById("pStDept").innerText = row.Status_Dept || "Pending";
-      document.getElementById("pStHrga").innerText = row.Status_HRGA || "Pending";
+      document.getElementById("pStHrgaSpv").innerText = getStatusHrgaSpv(row);
       document.getElementById("pStPjo").innerText = row.Status_PJO || "Pending";
       document.getElementById("pTtdDept").innerText = row.Approved_Dept && row.Approved_Dept !== "-" ? row.Approved_Dept : "(Menunggu)";
-      document.getElementById("pTtdHrga").innerText = row.Approved_HRGA && row.Approved_HRGA !== "-" ? row.Approved_HRGA : "(Menunggu)";
+      document.getElementById("pTtdHrgaSpv").innerText = getApprovedHrgaSpv(row) !== "-" ? getApprovedHrgaSpv(row) : "(Menunggu)";
       document.getElementById("pTtdPjo").innerText = row.Approved_PJO && row.Approved_PJO !== "-" ? row.Approved_PJO : "(Menunggu)";
 
       const printEl = document.getElementById("printArea");
