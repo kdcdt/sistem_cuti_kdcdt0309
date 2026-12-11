@@ -16,7 +16,7 @@
 <body class="bg-slate-100 text-slate-800 min-h-screen">
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbx5raJ0ubCj6ZOcW0eRlvAMSUhHqXHTciJi_-BtvGLoLe_p64Iyvzi2yfCvDtHxOfkhXg/exec";
+    const API_URL = "https://script.google.com/macros/s/AKfycbwo3PoCAs444g8uDdUemOHl2FBVpUr9FzNKGKYZMxlvH3sqqLmmSXIEdHujxXX3Axh71Q/exec";
   </script>
 
   <!-- NAVBAR -->
@@ -30,6 +30,24 @@
   <!-- LOADING -->
   <div id="loader" class="fixed inset-0 bg-black/40 flex items-center justify-center z-50 hidden">
     <div class="bg-white px-6 py-4 rounded-lg shadow font-semibold">Memuat data...</div>
+  </div>
+
+  <!-- MODAL ALASAN PENOLAKAN (REJECT) -->
+  <div id="rejectModal" class="fixed inset-0 bg-black/50 flex items-center justify-center z-40 hidden px-4">
+    <div class="bg-white rounded-xl shadow-lg max-w-md w-full p-6">
+      <h3 class="text-lg font-bold text-red-700 mb-1">Alasan Penolakan Cuti</h3>
+      <p class="text-xs text-slate-500 mb-3" id="rejectModalInfo">Masukkan alasan mengapa pengajuan ini ditolak.</p>
+      <textarea id="rejectReasonInput" rows="3" placeholder="Contoh: Jadwal pekerjaan padat / kuota shift penuh..."
+        class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-red-600"></textarea>
+      <div class="flex justify-end gap-2 mt-4">
+        <button onclick="closeRejectModal()" class="px-4 py-2 text-xs font-semibold rounded-lg bg-slate-200 hover:bg-slate-300">
+          Batal
+        </button>
+        <button onclick="confirmReject()" class="px-4 py-2 text-xs font-semibold rounded-lg bg-red-600 hover:bg-red-700 text-white">
+          Simpan Penolakan
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- 1. HALAMAN DEPAN: 4 PILIHAN LOGIN -->
@@ -55,13 +73,13 @@
       <div onclick="openRoleLogin('HRGA')" class="cursor-pointer bg-white p-6 rounded-xl shadow hover:shadow-lg border-2 border-transparent hover:border-amber-600 transition text-center">
         <div class="text-3xl mb-3">📋</div>
         <h3 class="text-lg font-bold text-amber-800">Approval HRGA</h3>
-        <p class="text-xs text-slate-500 mt-2">Verifikasi administrasi & kuota cuti oleh bagian HRGA.</p>
+        <p class="text-xs text-slate-500 mt-2">Verifikasi setelah Approval Departemen sebelum ke PJO.</p>
       </div>
 
       <div onclick="openRoleLogin('PJO')" class="cursor-pointer bg-white p-6 rounded-xl shadow hover:shadow-lg border-2 border-transparent hover:border-indigo-700 transition text-center">
         <div class="text-3xl mb-3">✍️</div>
         <h3 class="text-lg font-bold text-indigo-900">Approval PJO</h3>
-        <p class="text-xs text-slate-500 mt-2">Persetujuan akhir Penanggung Jawab Operasional (PJO).</p>
+        <p class="text-xs text-slate-500 mt-2">Persetujuan akhir setelah Departemen & HRGA menyetujui.</p>
       </div>
     </div>
   </section>
@@ -183,12 +201,15 @@
   <!-- 4. DASHBOARD APPROVAL -->
   <section id="approverDashboard" class="max-w-6xl mx-auto mt-8 px-4 hidden">
     <div class="bg-white p-6 rounded-xl shadow">
-      <div class="flex justify-between items-center border-b pb-3 mb-4">
+      <div class="flex flex-wrap justify-between items-center border-b pb-3 mb-4 gap-2">
         <div>
           <h3 class="text-lg font-bold text-slate-900" id="approverHeader">Dashboard Approval</h3>
           <p class="text-xs text-slate-500" id="approverSubHeader"></p>
         </div>
-        <button onclick="showSection('landing')" class="text-xs bg-red-100 text-red-700 px-3 py-1.5 rounded">Keluar</button>
+        <div class="flex items-center gap-2">
+          <button onclick="loadData()" class="text-xs bg-slate-200 hover:bg-slate-300 px-3 py-1.5 rounded">↻ Refresh</button>
+          <button onclick="showSection('landing')" class="text-xs bg-red-100 text-red-700 px-3 py-1.5 rounded">Keluar</button>
+        </div>
       </div>
 
       <div class="overflow-x-auto">
@@ -252,9 +273,34 @@
     let dbCuti = [];
     let activeLoginRole = "DEPT";
     let currentApprover = null;
+    let pendingRejectId = null;
 
     const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
     const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"];
+
+    function normalizeDept(val) {
+      const clean = String(val || "").replace(/^dept\.?\s*/i, "").trim().toLowerCase();
+      const mapAlias = {
+        "prod": "produksi",
+        "produksi": "produksi",
+        "log": "logistik",
+        "logistik": "logistik",
+        "hrga": "hrga",
+        "hr": "hrga",
+        "plant": "plant",
+        "hse": "hse",
+        "all": "all"
+      };
+      return mapAlias[clean] || clean;
+    }
+
+    function isApprovedStatus(val) {
+      return String(val || "").trim().toLowerCase() === "approved";
+    }
+
+    function isRejectedStatus(val) {
+      return String(val || "").trim().toLowerCase() === "rejected";
+    }
 
     function formatDateDddMmmYyyy(val) {
       if (!val) return "-";
@@ -284,7 +330,8 @@
           ...row,
           Tanggal_Input: formatDateDddMmmYyyy(row.Tanggal_Input),
           Tgl_Mulai: formatDateDddMmmYyyy(row.Tgl_Mulai),
-          Tgl_Selesai: formatDateDddMmmYyyy(row.Tgl_Selesai)
+          Tgl_Selesai: formatDateDddMmmYyyy(row.Tgl_Selesai),
+          Alasan_Reject: row.Alasan_Reject || "-"
         }));
 
         renderDropdownJenisCuti();
@@ -325,44 +372,67 @@
     function openRoleLogin(role) {
       activeLoginRole = role;
       const titles = {
-        DEPT: ["Login Approval Departemen", "Khusus Approver Departemen (6 orang)"],
+        DEPT: ["Login Approval Departemen", "Pilih akun Approver Departemen (termasuk HRGA)"],
         HRGA: ["Login Approval Bagian HRGA", "Khusus Approver bagian HRGA"],
         PJO: ["Login Approval PJO", "Khusus Penanggung Jawab Operasional (PJO)"]
       };
       document.getElementById("loginRoleTitle").innerText = titles[role][0];
       document.getElementById("loginRoleDesc").innerText = titles[role][1];
 
-      const filteredApps = dbApprover.filter(a => String(a.Role).toUpperCase() === role);
+      let filteredApps = dbApprover.filter(a => {
+        const r = String(a.Role || "").trim().toUpperCase();
+        if (r === role) return true;
+        if (!r) {
+          const idUp = String(a.ID_Approver || "").toUpperCase();
+          const dhNorm = normalizeDept(a.Departemen_Handle);
+          if (role === "HRGA" && (idUp.includes("HRGA") || dhNorm === "hrga")) return false;
+          if (role === "PJO" && idUp.includes("PJO")) return true;
+          if (role === "DEPT" && ["produksi", "plant", "hse", "logistik", "hrga"].includes(dhNorm)) return true;
+        }
+        return false;
+      });
+
       const sel = document.getElementById("selectApprover");
-      sel.innerHTML = filteredApps.map(a =>
-        `<option value="${a.ID_Approver}">${a.Nama_Approver} (${a.Departemen_Handle})</option>`
-      ).join("");
+      if (filteredApps.length === 0) {
+        sel.innerHTML = `<option value="">Tidak ada akun approver untuk role ${role}</option>`;
+      } else {
+        sel.innerHTML = filteredApps.map((a, idx) => {
+          const valKey = a.ID_Approver || `${a.Nama_Approver}__${idx}`;
+          return `<option value="${encodeURIComponent(valKey)}">${a.Nama_Approver} (${a.Departemen_Handle || "-"})</option>`;
+        }).join("");
+      }
 
       document.getElementById("pinApprover").value = "";
       showSection("approverLoginSection");
     }
 
     function loginApprover() {
-      const id = document.getElementById("selectApprover").value;
-      const pin = document.getElementById("pinApprover").value;
-      const app = dbApprover.find(a => String(a.ID_Approver) === String(id) && String(a.PIN_Login) === String(pin));
+      const selectedVal = decodeURIComponent(document.getElementById("selectApprover").value || "");
+      const pin = String(document.getElementById("pinApprover").value || "").trim();
+
+      const app = dbApprover.find((a, idx) => {
+        const key = String(a.ID_Approver || `${a.Nama_Approver}__${idx}`);
+        return key === selectedVal && String(a.PIN_Login || "").trim() === pin;
+      });
 
       if (!app) {
-        alert("PIN tidak sesuai!");
+        alert("Akun tidak ditemukan atau PIN salah!");
         return;
       }
 
-      currentApprover = app;
-      document.getElementById("approverHeader").innerText = `${app.Nama_Approver} (${app.Role})`;
+      const resolvedRole = String(app.Role || activeLoginRole).trim().toUpperCase();
+      currentApprover = { ...app, Role: resolvedRole };
+
+      document.getElementById("approverHeader").innerText = `${app.Nama_Approver} (${resolvedRole})`;
       document.getElementById("approverSubHeader").innerText =
-        app.Role === "DEPT" ? `Cakupan Departemen: ${app.Departemen_Handle}` : "Cakupan: Seluruh Departemen";
+        resolvedRole === "DEPT" ? `Cakupan Departemen: ${app.Departemen_Handle}` : "Cakupan: Seluruh Departemen";
       showSection("approverDashboard");
       renderTableApprover();
     }
 
     function autoFillKaryawan() {
       const nik = document.getElementById("nikInput").value.trim();
-      const found = dbKaryawan.find(k => String(k.NIK) === nik);
+      const found = dbKaryawan.find(k => String(k.NIK).trim() === nik);
       const btn = document.getElementById("btnSubmit");
 
       if (found) {
@@ -404,22 +474,21 @@
       alert("Pengajuan cuti berhasil disimpan!");
     }
 
-    // CEK APAKAH KETIGA APPROVAL SUDAH APPROVED
     function isFullyApproved(row) {
       return (
-        String(row.Status_Dept).trim() === "Approved" &&
-        String(row.Status_HRGA).trim() === "Approved" &&
-        String(row.Status_PJO).trim() === "Approved"
+        isApprovedStatus(row.Status_Dept) &&
+        isApprovedStatus(row.Status_HRGA) &&
+        isApprovedStatus(row.Status_PJO)
       );
     }
 
     function renderTableKaryawan() {
       const qNik = document.getElementById("searchNik").value.trim().toLowerCase();
-      const qDept = document.getElementById("filterDept").value;
+      const qDept = normalizeDept(document.getElementById("filterDept").value);
 
       const filtered = dbCuti.filter(row => {
         const matchNik = String(row.NIK).toLowerCase().includes(qNik) || String(row.Nama).toLowerCase().includes(qNik);
-        const matchDept = qDept === "" || row.Departemen === qDept;
+        const matchDept = !qDept || normalizeDept(row.Departemen) === qDept;
         return matchNik && matchDept;
       });
 
@@ -427,12 +496,16 @@
       tbody.innerHTML = filtered.map(row => {
         const canPrint = isFullyApproved(row);
         const encodedRow = encodeURIComponent(JSON.stringify(row));
+        const hasReject = row.Alasan_Reject && String(row.Alasan_Reject).trim() !== "-";
 
         return `
           <tr class="border-b hover:bg-slate-50">
             <td class="p-2.5"><strong>${row.NIK}</strong><br><span class="text-xs text-slate-500">${row.Nama}</span></td>
             <td class="p-2.5">${row.Departemen}</td>
-            <td class="p-2.5 text-xs"><strong>${row.Jenis_Cuti}</strong><br>${row.Tgl_Mulai} - ${row.Tgl_Selesai}</td>
+            <td class="p-2.5 text-xs">
+              <strong>${row.Jenis_Cuti}</strong><br>${row.Tgl_Mulai} - ${row.Tgl_Selesai}
+              ${hasReject ? `<div class="text-red-600 font-medium mt-0.5">Catatan Reject: ${row.Alasan_Reject}</div>` : ""}
+            </td>
             <td class="p-2.5 text-xs space-y-0.5">
               <div>Dept: <strong>${row.Status_Dept || "Pending"}</strong></div>
               <div>HRGA: <strong>${row.Status_HRGA || "Pending"}</strong></div>
@@ -456,45 +529,122 @@
 
     function renderTableApprover() {
       const role = currentApprover.Role;
+      const handleNorm = normalizeDept(currentApprover.Departemen_Handle);
+
       const list = dbCuti.filter(row => {
-        if (role === "DEPT") return row.Departemen === currentApprover.Departemen_Handle;
-        if (role === "HRGA") return row.Status_Dept === "Approved";
-        if (role === "PJO") return row.Status_HRGA === "Approved";
+        const rowDeptNorm = normalizeDept(row.Departemen);
+        const deptOk = isApprovedStatus(row.Status_Dept);
+        const hrgaOk = isApprovedStatus(row.Status_HRGA);
+
+        if (role === "DEPT") {
+          return handleNorm === "all" || rowDeptNorm === handleNorm;
+        }
+        if (role === "HRGA") {
+          return deptOk;
+        }
+        if (role === "PJO") {
+          return deptOk && hrgaOk;
+        }
         return false;
       });
 
       const tbody = document.getElementById("tbodyApprover");
+      if (list.length === 0) {
+        let pesanKosong = "Belum ada pengajuan masuk.";
+        if (role === "HRGA") {
+          pesanKosong = "Menunggu pengajuan yang sudah di-Approve oleh Approval Departemen.";
+        } else if (role === "PJO") {
+          pesanKosong = "Menunggu pengajuan yang sudah melewati Approval Departemen dan Approval HRGA.";
+        }
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="6" class="p-4 text-center text-xs text-slate-500">${pesanKosong}</td>
+          </tr>
+        `;
+        return;
+      }
+
       tbody.innerHTML = list.map(row => {
         const statusField = role === "DEPT" ? row.Status_Dept : (role === "HRGA" ? row.Status_HRGA : row.Status_PJO);
+        const sudahDitolak =
+          isRejectedStatus(row.Status_Dept) ||
+          (role !== "DEPT" && isRejectedStatus(row.Status_HRGA)) ||
+          (role === "PJO" && isRejectedStatus(row.Status_PJO));
+        const hasReject = row.Alasan_Reject && String(row.Alasan_Reject).trim() !== "-";
+
         return `
           <tr class="border-b">
             <td class="p-2.5 text-xs">${row.Tanggal_Input}</td>
             <td class="p-2.5"><strong>${row.NIK}</strong> - ${row.Nama}</td>
             <td class="p-2.5">${row.Departemen}</td>
-            <td class="p-2.5 text-xs"><strong>${row.Jenis_Cuti}</strong> (${row.Tgl_Mulai} - ${row.Tgl_Selesai})<br>${row.Alasan}</td>
-            <td class="p-2.5 font-semibold text-xs">${statusField || "Pending"}</td>
+            <td class="p-2.5 text-xs">
+              <strong>${row.Jenis_Cuti}</strong> (${row.Tgl_Mulai} - ${row.Tgl_Selesai})<br>${row.Alasan}
+              ${hasReject ? `<div class="text-red-600 font-medium mt-0.5">Alasan Reject: ${row.Alasan_Reject}</div>` : ""}
+            </td>
+            <td class="p-2.5 font-semibold text-xs">
+              <div>Tahap Ini: <span>${statusField || "Pending"}</span></div>
+              <div class="text-[11px] text-slate-500 font-normal">Dept: ${row.Status_Dept || "Pending"} | HRGA: ${row.Status_HRGA || "Pending"}</div>
+            </td>
             <td class="p-2.5 text-center space-x-1">
-              <button onclick="prosesApproval('${row.ID_Pengajuan}', 'Approved')" class="bg-emerald-600 text-white text-xs px-2.5 py-1 rounded">Approve</button>
-              <button onclick="prosesApproval('${row.ID_Pengajuan}', 'Rejected')" class="bg-red-600 text-white text-xs px-2.5 py-1 rounded">Reject</button>
+              ${
+                sudahDitolak
+                  ? `<span class="text-xs font-semibold text-red-600">Ditolak</span>`
+                  : `<button onclick="prosesApproval('${row.ID_Pengajuan}', 'Approved')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1 rounded">Approve</button>
+                     <button onclick="openRejectModal('${row.ID_Pengajuan}', '${row.NIK} - ${row.Nama}')" class="bg-red-600 hover:bg-red-700 text-white text-xs px-2.5 py-1 rounded">Reject</button>`
+              }
             </td>
           </tr>
         `;
       }).join("");
     }
 
-    async function prosesApproval(idPengajuan, status) {
+    function openRejectModal(idPengajuan, labelKaryawan) {
+      pendingRejectId = idPengajuan;
+      document.getElementById("rejectModalInfo").innerText = `Alasan menolak pengajuan ${labelKaryawan} (${idPengajuan}):`;
+      document.getElementById("rejectReasonInput").value = "";
+      document.getElementById("rejectModal").classList.remove("hidden");
+      document.getElementById("rejectReasonInput").focus();
+    }
+
+    function closeRejectModal() {
+      pendingRejectId = null;
+      document.getElementById("rejectModal").classList.add("hidden");
+    }
+
+    async function confirmReject() {
+      const alasanReject = document.getElementById("rejectReasonInput").value.trim();
+      if (!alasanReject) {
+        alert("Silakan isi alasan penolakan terlebih dahulu.");
+        return;
+      }
+      const idTarget = pendingRejectId;
+      closeRejectModal();
+      await prosesApproval(idTarget, "Rejected", alasanReject);
+    }
+
+    async function prosesApproval(idPengajuan, status, alasanReject = "") {
       document.getElementById("loader").classList.remove("hidden");
-      await fetch(API_URL, {
-        method: "POST",
-        body: JSON.stringify({
-          action: "updateApproval",
-          idPengajuan,
-          role: currentApprover.Role,
-          status,
-          approverName: currentApprover.Nama_Approver
-        })
-      });
-      await loadData();
+      try {
+        const res = await fetch(API_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "updateApproval",
+            idPengajuan,
+            role: currentApprover.Role,
+            status,
+            alasanReject,
+            approverName: currentApprover.Nama_Approver
+          })
+        });
+        const result = await res.json();
+        await loadData();
+        if (result.status !== "success") {
+          alert("Gagal menyimpan approval: " + (result.message || "Error tidak diketahui"));
+        }
+      } catch (err) {
+        document.getElementById("loader").classList.add("hidden");
+        alert("Terjadi gangguan jaringan saat mengirim approval.");
+      }
     }
 
     function printPDF(encodedRow) {
