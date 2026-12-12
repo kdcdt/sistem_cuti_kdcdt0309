@@ -407,7 +407,6 @@
       document.getElementById(id).classList.remove("hidden");
     }
 
-    // AMBIL DATA VIA JSONP AGAR BEBAS KENDALA CORS
     function fetchInitialDataJsonp() {
       return new Promise((resolve, reject) => {
         if (!API_URL || API_URL.includes("GANTI_DENGAN_URL_ANDA")) {
@@ -640,6 +639,14 @@
       );
     }
 
+    function isAnyRejected(row) {
+      return (
+        isRejectedStatus(row.Status_Dept) ||
+        isRejectedStatus(getStatusHrgaSpv(row)) ||
+        isRejectedStatus(row.Status_PJO)
+      );
+    }
+
     function renderTableKaryawan() {
       const qNik = document.getElementById("searchNik").value.trim().toLowerCase();
       const qDept = normalizeDept(document.getElementById("filterDept").value);
@@ -690,34 +697,39 @@
       }).join("");
     }
 
+    // HANYA TAMPILKAN PENGAJUAN YANG PERLU DI-APPROVE ATAU REJECT PADA TAHAP ROLE INI
     function renderTableApprover() {
       const role = currentApprover.Role;
       const handleNorm = normalizeDept(currentApprover.Departemen_Handle);
 
       const list = dbCuti.filter(row => {
+        if (isAnyRejected(row)) return false;
+
         const rowDeptNorm = normalizeDept(row.Departemen);
-        const deptOk = isApprovedStatus(row.Status_Dept);
-        const hrgaSpvOk = isApprovedStatus(getStatusHrgaSpv(row));
+        const deptApproved = isApprovedStatus(row.Status_Dept);
+        const hrgaSpvApproved = isApprovedStatus(getStatusHrgaSpv(row));
+        const pjoApproved = isApprovedStatus(row.Status_PJO);
 
         if (role === "DEPT") {
-          return handleNorm === "all" || rowDeptNorm === handleNorm;
+          const matchDept = handleNorm === "all" || rowDeptNorm === handleNorm;
+          return matchDept && !deptApproved;
         }
         if (role === "HRGA_SPV") {
-          return deptOk;
+          return deptApproved && !hrgaSpvApproved;
         }
         if (role === "PJO") {
-          return deptOk && hrgaSpvOk;
+          return deptApproved && hrgaSpvApproved && !pjoApproved;
         }
         return false;
       });
 
       const tbody = document.getElementById("tbodyApprover");
       if (list.length === 0) {
-        let pesanKosong = "Belum ada pengajuan masuk.";
+        let pesanKosong = "Tidak ada pengajuan baru yang perlu di-Approve atau Reject.";
         if (role === "HRGA_SPV") {
-          pesanKosong = "Menunggu pengajuan yang sudah di-Approve oleh Approval Dept.";
+          pesanKosong = "Tidak ada pengajuan menunggu verifikasi HRGA Supervisor saat ini.";
         } else if (role === "PJO") {
-          pesanKosong = "Menunggu pengajuan yang sudah melewati Approval Dept dan Approval HRGA Supervisor.";
+          pesanKosong = "Tidak ada pengajuan menunggu persetujuan akhir PJO saat ini.";
         }
         tbody.innerHTML = `
           <tr>
@@ -730,11 +742,6 @@
       tbody.innerHTML = list.map(row => {
         const hrgaSpvStatus = getStatusHrgaSpv(row);
         const statusField = role === "DEPT" ? row.Status_Dept : (role === "HRGA_SPV" ? hrgaSpvStatus : row.Status_PJO);
-        const sudahDitolak =
-          isRejectedStatus(row.Status_Dept) ||
-          (role !== "DEPT" && isRejectedStatus(hrgaSpvStatus)) ||
-          (role === "PJO" && isRejectedStatus(row.Status_PJO));
-        const hasReject = row.Alasan_Reject && String(row.Alasan_Reject).trim() !== "-";
         const tglInputDisp = formatDateDdMmmYyyy(row.Tanggal_Input);
         const tglMulaiDisp = formatDateDdMmmYyyy(row.Tgl_Mulai);
         const tglSelesaiDisp = formatDateDdMmmYyyy(row.Tgl_Selesai);
@@ -748,19 +755,14 @@
             <td class="p-2.5 text-xs">
               <strong>${row.Jenis_Cuti}</strong> ${jmlHari > 0 ? `<span class="text-blue-700 font-semibold">(${jmlHari} Hari)</span>` : ""}<br>
               ${tglMulaiDisp} - ${tglSelesaiDisp}<br>${row.Alasan}
-              ${hasReject ? `<div class="text-red-600 font-medium mt-0.5">Alasan Reject: ${row.Alasan_Reject}</div>` : ""}
             </td>
             <td class="p-2.5 font-semibold text-xs">
               <div>Tahap Ini: <span>${statusField || "Pending"}</span></div>
               <div class="text-[11px] text-slate-500 font-normal">Dept: ${row.Status_Dept || "Pending"} | HRGA Spv: ${hrgaSpvStatus}</div>
             </td>
             <td class="p-2.5 text-center space-x-1">
-              ${
-                sudahDitolak
-                  ? `<span class="text-xs font-semibold text-red-600">Ditolak</span>`
-                  : `<button onclick="prosesApproval('${row.ID_Pengajuan}', 'Approved')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1 rounded">Approve</button>
-                     <button onclick="openRejectModal('${row.ID_Pengajuan}', '${row.NIK} - ${row.Nama}')" class="bg-red-600 hover:bg-red-700 text-white text-xs px-2.5 py-1 rounded">Reject</button>`
-              }
+              <button onclick="prosesApproval('${row.ID_Pengajuan}', 'Approved')" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs px-2.5 py-1 rounded">Approve</button>
+              <button onclick="openRejectModal('${row.ID_Pengajuan}', '${row.NIK} - ${row.Nama}')" class="bg-red-600 hover:bg-red-700 text-white text-xs px-2.5 py-1 rounded">Reject</button>
             </td>
           </tr>
         `;
