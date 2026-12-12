@@ -54,7 +54,7 @@
   <!-- 1. HALAMAN DEPAN: 4 PILIHAN LOGIN -->
   <section id="landing" class="max-w-5xl mx-auto mt-10 px-4">
     <div class="text-center mb-8">
-      <h2 class="text-2xl font-bold text-slate-900">Pengajuan & Approval Cuti</h2>
+      <h2 class="text-2xl font-bold text-slate-900">Portal Pengajuan & Approval Cuti</h2>
       <p class="text-slate-600 mt-1">Pilih jalur masuk sesuai peran Anda</p>
     </div>
 
@@ -153,7 +153,7 @@
         </div>
 
         <div class="grid sm:grid-cols-2 gap-3 mb-4">
-          <input type="text" id="searchNik" onkeyup="renderTableKaryawan()" placeholder="Cari berdasarkan NIK..."
+          <input type="text" id="searchNik" onkeyup="renderTableKaryawan()" placeholder="Cari berdasarkan NIK atau Nama..."
             class="border rounded-lg px-3 py-2 text-sm" />
           <select id="filterDept" onchange="renderTableKaryawan()" class="border rounded-lg px-3 py-2 text-sm">
             <option value="">Semua Departemen</option>
@@ -360,19 +360,43 @@
     }
 
     function normalizeDept(val) {
-      const clean = String(val || "").replace(/^dept\.?\s*/i, "").trim().toLowerCase();
+      const clean = String(val || "")
+        .replace(/^(dept\.?|departemen|divisi|bagian)\s*/i, "")
+        .replace(/[^a-z0-9\s]/gi, " ")
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, " ");
+
       const mapAlias = {
         "prod": "produksi",
         "produksi": "produksi",
+        "production": "produksi",
         "log": "logistik",
         "logistik": "logistik",
+        "logistics": "logistik",
         "hrga": "hrga",
         "hr": "hrga",
+        "ga": "hrga",
+        "hc": "hrga",
+        "hcd": "hrga",
         "plant": "plant",
+        "maintenance": "plant",
         "hse": "hse",
-        "all": "all"
+        "k3": "hse",
+        "safety": "hse",
+        "all": "all",
+        "semua": "all"
       };
       return mapAlias[clean] || clean;
+    }
+
+    function getEffectiveDept(row) {
+      if (row && String(row.Departemen || "").trim() !== "") {
+        return String(row.Departemen).trim();
+      }
+      const nikStr = String(row && row.NIK ? row.NIK : "").trim();
+      const foundKar = dbKaryawan.find(k => String(k.NIK || "").trim() === nikStr);
+      return foundKar && foundKar.Departemen ? String(foundKar.Departemen).trim() : "-";
     }
 
     function normalizeRoleCode(role) {
@@ -648,56 +672,83 @@
     }
 
     function renderTableKaryawan() {
-      const qNik = document.getElementById("searchNik").value.trim().toLowerCase();
-      const qDept = normalizeDept(document.getElementById("filterDept").value);
+      const qNik = (document.getElementById("searchNik").value || "").trim().toLowerCase();
+      const qDeptRaw = document.getElementById("filterDept").value || "";
+      const qDept = normalizeDept(qDeptRaw);
 
       const filtered = dbCuti.filter(row => {
-        const matchNik = String(row.NIK).toLowerCase().includes(qNik) || String(row.Nama).toLowerCase().includes(qNik);
-        const matchDept = !qDept || normalizeDept(row.Departemen) === qDept;
+        const nikText = String(row.NIK || "").toLowerCase();
+        const namaText = String(row.Nama || "").toLowerCase();
+        const matchNik = !qNik || nikText.includes(qNik) || namaText.includes(qNik);
+
+        const rowDeptEff = getEffectiveDept(row);
+        const rowDeptNorm = normalizeDept(rowDeptEff);
+        const matchDept = !qDept || rowDeptNorm === qDept || rowDeptNorm.includes(qDept);
+
         return matchNik && matchDept;
       });
 
       const tbody = document.getElementById("tbodyKaryawan");
-      tbody.innerHTML = filtered.map(row => {
-        const canPrint = isFullyApproved(row);
-        const encodedRow = encodeURIComponent(JSON.stringify(row));
-        const hasReject = row.Alasan_Reject && String(row.Alasan_Reject).trim() !== "-";
-        const hrgaSpvStatus = getStatusHrgaSpv(row);
-        const tglMulaiDisp = formatDateDdMmmYyyy(row.Tgl_Mulai);
-        const tglSelesaiDisp = formatDateDdMmmYyyy(row.Tgl_Selesai);
-        const jmlHari = hitungJumlahHari(tglMulaiDisp, tglSelesaiDisp);
-
-        return `
-          <tr class="border-b hover:bg-slate-50">
-            <td class="p-2.5"><strong>${row.NIK}</strong><br><span class="text-xs text-slate-500">${row.Nama}</span></td>
-            <td class="p-2.5">${row.Departemen}</td>
-            <td class="p-2.5 text-xs">
-              <strong>${row.Jenis_Cuti}</strong> ${jmlHari > 0 ? `<span class="text-blue-700 font-semibold">(${jmlHari} Hari)</span>` : ""}<br>
-              ${tglMulaiDisp} - ${tglSelesaiDisp}
-              ${hasReject ? `<div class="text-red-600 font-medium mt-0.5">Catatan Reject: ${row.Alasan_Reject}</div>` : ""}
-            </td>
-            <td class="p-2.5 text-xs space-y-0.5">
-              <div>Dept: <strong>${row.Status_Dept || "Pending"}</strong></div>
-              <div>HRGA Spv: <strong>${hrgaSpvStatus}</strong></div>
-              <div>PJO: <strong>${row.Status_PJO || "Pending"}</strong></div>
-            </td>
-            <td class="p-2.5 text-center">
-              ${
-                canPrint
-                  ? `<button onclick="printPDF('${encodedRow}')" class="bg-slate-800 hover:bg-black text-white text-xs px-2.5 py-1 rounded">
-                      🖨️ PDF
-                    </button>`
-                  : `<button disabled title="Menunggu Approval Dept, HRGA Supervisor, dan PJO" class="bg-slate-300 text-slate-500 cursor-not-allowed text-xs px-2.5 py-1 rounded">
-                      🔒 Terkunci
-                    </button>`
-              }
+      if (filtered.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="p-4 text-center text-xs text-slate-500">
+              Tidak ada data pengajuan untuk filter ${qDeptRaw || "yang dipilih"}.
             </td>
           </tr>
         `;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(row => {
+        try {
+          const deptEff = getEffectiveDept(row);
+          const safeRow = { ...row, Departemen: deptEff };
+          const canPrint = isFullyApproved(safeRow);
+          const encodedRow = encodeURIComponent(JSON.stringify(safeRow));
+          const hasReject = safeRow.Alasan_Reject && String(safeRow.Alasan_Reject).trim() !== "-";
+          const hrgaSpvStatus = getStatusHrgaSpv(safeRow);
+          const tglMulaiDisp = formatDateDdMmmYyyy(safeRow.Tgl_Mulai);
+          const tglSelesaiDisp = formatDateDdMmmYyyy(safeRow.Tgl_Selesai);
+          const jmlHari = hitungJumlahHari(tglMulaiDisp, tglSelesaiDisp);
+
+          return `
+            <tr class="border-b hover:bg-slate-50">
+              <td class="p-2.5"><strong>${safeRow.NIK || "-"}</strong><br><span class="text-xs text-slate-500">${safeRow.Nama || "-"}</span></td>
+              <td class="p-2.5">${deptEff}</td>
+              <td class="p-2.5 text-xs">
+                <strong>${safeRow.Jenis_Cuti || "-"}</strong> ${jmlHari > 0 ? `<span class="text-blue-700 font-semibold">(${jmlHari} Hari)</span>` : ""}<br>
+                ${tglMulaiDisp} - ${tglSelesaiDisp}
+                ${hasReject ? `<div class="text-red-600 font-medium mt-0.5">Catatan Reject: ${safeRow.Alasan_Reject}</div>` : ""}
+              </td>
+              <td class="p-2.5 text-xs space-y-0.5">
+                <div>Dept: <strong>${safeRow.Status_Dept || "Pending"}</strong></div>
+                <div>HRGA Spv: <strong>${hrgaSpvStatus}</strong></div>
+                <div>PJO: <strong>${safeRow.Status_PJO || "Pending"}</strong></div>
+              </td>
+              <td class="p-2.5 text-center">
+                ${
+                  canPrint
+                    ? `<button onclick="printPDF('${encodedRow}')" class="bg-slate-800 hover:bg-black text-white text-xs px-2.5 py-1 rounded">
+                        🖨️ PDF
+                      </button>`
+                    : `<button disabled title="Menunggu Approval Dept, HRGA Supervisor, dan PJO" class="bg-slate-300 text-slate-500 cursor-not-allowed text-xs px-2.5 py-1 rounded">
+                        🔒 Terkunci
+                      </button>`
+                }
+              </td>
+            </tr>
+          `;
+        } catch (err) {
+          return `
+            <tr class="border-b bg-red-50">
+              <td colspan="5" class="p-2.5 text-xs text-red-700">Baris ${row.ID_Pengajuan || "-"} gagal dirender: ${err.message}</td>
+            </tr>
+          `;
+        }
       }).join("");
     }
 
-    // HANYA TAMPILKAN PENGAJUAN YANG PERLU DI-APPROVE ATAU REJECT PADA TAHAP ROLE INI
     function renderTableApprover() {
       const role = currentApprover.Role;
       const handleNorm = normalizeDept(currentApprover.Departemen_Handle);
@@ -705,13 +756,13 @@
       const list = dbCuti.filter(row => {
         if (isAnyRejected(row)) return false;
 
-        const rowDeptNorm = normalizeDept(row.Departemen);
+        const rowDeptNorm = normalizeDept(getEffectiveDept(row));
         const deptApproved = isApprovedStatus(row.Status_Dept);
         const hrgaSpvApproved = isApprovedStatus(getStatusHrgaSpv(row));
         const pjoApproved = isApprovedStatus(row.Status_PJO);
 
         if (role === "DEPT") {
-          const matchDept = handleNorm === "all" || rowDeptNorm === handleNorm;
+          const matchDept = handleNorm === "all" || rowDeptNorm === handleNorm || rowDeptNorm.includes(handleNorm);
           return matchDept && !deptApproved;
         }
         if (role === "HRGA_SPV") {
@@ -740,6 +791,7 @@
       }
 
       tbody.innerHTML = list.map(row => {
+        const deptEff = getEffectiveDept(row);
         const hrgaSpvStatus = getStatusHrgaSpv(row);
         const statusField = role === "DEPT" ? row.Status_Dept : (role === "HRGA_SPV" ? hrgaSpvStatus : row.Status_PJO);
         const tglInputDisp = formatDateDdMmmYyyy(row.Tanggal_Input);
@@ -751,7 +803,7 @@
           <tr class="border-b">
             <td class="p-2.5 text-xs">${tglInputDisp}</td>
             <td class="p-2.5"><strong>${row.NIK}</strong> - ${row.Nama}</td>
-            <td class="p-2.5">${row.Departemen}</td>
+            <td class="p-2.5">${deptEff}</td>
             <td class="p-2.5 text-xs">
               <strong>${row.Jenis_Cuti}</strong> ${jmlHari > 0 ? `<span class="text-blue-700 font-semibold">(${jmlHari} Hari)</span>` : ""}<br>
               ${tglMulaiDisp} - ${tglSelesaiDisp}<br>${row.Alasan}
@@ -832,7 +884,7 @@
       document.getElementById("pTglCetak").innerText = formatDateDdMmmYyyy(new Date());
       document.getElementById("pNik").innerText = row.NIK;
       document.getElementById("pNama").innerText = row.Nama;
-      document.getElementById("pDept").innerText = row.Departemen;
+      document.getElementById("pDept").innerText = getEffectiveDept(row);
       document.getElementById("pJenis").innerText = row.Jenis_Cuti;
       document.getElementById("pTanggal").innerText = `${tglMulaiDisp} s/d ${tglSelesaiDisp}`;
       document.getElementById("pJumlahHari").innerText = jmlHari > 0 ? `${jmlHari} Hari` : "-";
